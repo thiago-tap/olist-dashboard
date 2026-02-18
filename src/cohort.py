@@ -187,7 +187,48 @@ def build_cohort(bundle: DataBundle) -> dict:
     fig_tamanho.update_yaxes(title_text="Novos Clientes")
     fig_tamanho.update_xaxes(title_text="")
 
+    # =========================================================================
+    # INSIGHTS TEXTUAIS
+    # =========================================================================
+    insights = []
+
+    # Insight 1 — Taxa média de retenção no M+1 (mês seguinte à primeira compra)
+    # Coluna 1 existe apenas se houver clientes com segunda compra no M+1
+    if 1 in retencao.columns:
+        retencao_m1 = retencao[1].mean()
+        insights.append({
+            "icon": "🔄",
+            "label": "Retencao media M+1",
+            "value": f"{retencao_m1:.2f}%",
+            "color": "blue",
+        })
+
+    # Insight 2 — Mês com mais novos clientes adquiridos (maior cohort)
+    idx_maior = tamanhos_cohort.idxmax()
+    val_maior = tamanhos_cohort.max()
+    insights.append({
+        "icon": "📈",
+        "label": "Mes com mais novos clientes",
+        "value": f"{idx_maior} — {int(val_maior):,} clientes",
+        "color": "green",
+    })
+
+    # Insight 3 — Melhor cohort de retenção no M+1 (cohort mais "fiel")
+    if 1 in retencao.columns:
+        retencao_m1_series = retencao[1].dropna()
+        retencao_m1_series = retencao_m1_series[retencao_m1_series > 0]
+        if not retencao_m1_series.empty:
+            melhor_cohort = retencao_m1_series.idxmax()
+            melhor_val = retencao_m1_series.max()
+            insights.append({
+                "icon": "🏆",
+                "label": "Melhor cohort (retencao M+1)",
+                "value": f"{melhor_cohort} — {melhor_val:.1f}%",
+                "color": "purple",
+            })
+
     return {
         "heatmap_html": fig_to_html(fig_heatmap),
         "size_html":    fig_to_html(fig_tamanho),
+        "insights":     insights,
     }

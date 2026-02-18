@@ -186,6 +186,15 @@ def main():
         chart_delivery_box   = Markup(aba5["delivery_box_html"]),
         chart_review_dist    = Markup(aba5["review_dist_html"]),
         chart_monthly_cats   = Markup(aba5["monthly_category_html"]),
+
+        # ── Insights textuais por aba (listas de dicts) ────────────────────
+        # Cada insight tem: icon, label, value, color
+        # Renderizados como cards de destaque no topo de cada aba
+        insights_tab1 = aba1["insights"],
+        insights_tab2 = aba2["insights"],
+        insights_tab3 = aba3["insights"],
+        insights_tab4 = aba4["insights"],
+        insights_tab5 = aba5["insights"],
     )
 
     # =========================================================================

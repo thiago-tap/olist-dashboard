@@ -178,3 +178,43 @@ def format_number(valor: float) -> str:
     if valor >= 1_000:
         return f"{valor / 1_000:.1f}K"
     return f"{valor:,.0f}"
+
+
+def make_year_buttons(labels: list) -> dict:
+    """
+    Cria um dicionário `updatemenus` padronizado para filtro de ano nos gráficos.
+
+    Recebe uma lista de rótulos (ex: ["Todos", "2016", "2017", "2018"]) e retorna
+    um dict compatível com `fig.update_layout(updatemenus=[...])` do Plotly.
+
+    Cada botão ativa apenas o trace correspondente ao seu índice, ocultando os demais.
+    O resultado são botões estilizados no tema escuro, posicionados acima do gráfico.
+
+    Parâmetros:
+        labels: Lista de rótulos dos botões (um rótulo por trace na figura)
+
+    Retorna:
+        dict de configuração do updatemenus para uso em update_layout()
+    """
+    n = len(labels)
+    buttons = []
+    for i, label in enumerate(labels):
+        # Cada botão torna apenas o trace de índice `i` visível
+        visible = [j == i for j in range(n)]
+        buttons.append(dict(
+            label=label,
+            method="update",
+            args=[{"visible": visible}],
+        ))
+    return dict(
+        buttons=buttons,
+        direction="right",    # Botões lado a lado (horizontal)
+        showactive=True,      # Destaca o botão ativo
+        x=0.0,                # Posição horizontal (alinhado à esquerda)
+        y=1.15,               # Posição vertical (acima do título)
+        xanchor="left",
+        active=0,             # Primeiro botão ("Todos") ativo por padrão
+        bgcolor=COLORS["card"],
+        bordercolor=COLORS["card_border"],
+        font=dict(color=COLORS["text"], size=11),
+    )

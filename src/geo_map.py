@@ -2,8 +2,9 @@
 Módulo de Análise Geográfica — Aba 2 do Dashboard.
 
 Constrói visualizações da distribuição geográfica das vendas pelo Brasil:
-- Mapa coroplético interativo: cada estado colorido pela receita total
-- Gráfico de barras horizontais: ranking dos 10 estados com maior receita
+- Mapa coroplético interativo: cada estado colorido pela receita total (período completo)
+- Gráfico de barras horizontais: ranking dos 10 estados com filtro por ano
+- Insights textuais: concentração de SP, dominância do top 3 e melhor estado em avaliação
 
 Técnica principal — Choropleth com GeoJSON:
     O mapa usa o arquivo GeoJSON dos estados brasileiros. A propriedade
@@ -18,11 +19,10 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-from src.chart_utils import COLORS, SEQUENTIAL_BLUE, apply_dark_theme, fig_to_html
+from src.chart_utils import COLORS, SEQUENTIAL_BLUE, apply_dark_theme, fig_to_html, make_year_buttons
 from src.data_loader import DataBundle
 
 # Mapeamento de sigla → nome completo do estado
-# Usado para exibir nomes amigáveis no tooltip do mapa e nas barras
 NOMES_ESTADOS = {
     "AC": "Acre",             "AL": "Alagoas",          "AP": "Amapá",
     "AM": "Amazonas",         "BA": "Bahia",             "CE": "Ceará",
@@ -36,9 +36,31 @@ NOMES_ESTADOS = {
 }
 
 
+def _agregar_por_estado(df: pd.DataFrame) -> pd.DataFrame:
+    """Agrega pedidos por estado e calcula receita, pedidos, ticket e avaliação."""
+    por_estado = (
+        df.groupby("customer_state")
+        .agg(
+            revenue=("payment_value", "sum"),
+            orders=("order_id", "count"),
+            avg_ticket=("payment_value", "mean"),
+            avg_review=("review_score", "mean"),
+        )
+        .reset_index()
+    )
+    por_estado["state_name"] = por_estado["customer_state"].map(NOMES_ESTADOS).fillna(
+        por_estado["customer_state"]
+    )
+    return por_estado
+
+
 def build_geo_map(bundle: DataBundle, geojson_path: str = "assets/brazil-states.geojson") -> dict:
     """
     Constrói o mapa coroplético e o ranking de estados por receita.
+
+    O mapa coroplético usa o período completo (todos os anos) para mostrar
+    uma visão consolidada da distribuição geográfica. O gráfico de barras
+    ao lado permite filtrar por ano via botões interativos.
 
     Parâmetros:
         bundle       : DataBundle com os dados carregados
@@ -48,67 +70,38 @@ def build_geo_map(bundle: DataBundle, geojson_path: str = "assets/brazil-states.
         dict com as chaves:
             choropleth_html  : HTML do mapa coroplético interativo
             top_states_html  : HTML do gráfico de barras com os 10 maiores estados
+            insights         : lista de insights textuais para exibição na aba
     """
-    # Carrega o GeoJSON que define as fronteiras de cada estado brasileiro
     with open(geojson_path, encoding="utf-8") as f:
         geojson = json.load(f)
 
-    # Filtra apenas pedidos entregues para análise de receita real
     entregues = bundle.master[bundle.master["order_status"] == "delivered"].copy()
 
     # =========================================================================
-    # AGREGAÇÃO POR ESTADO
-    # Agrupamos os pedidos pelo estado do cliente (customer_state) e calculamos
-    # 4 métricas para cada estado — todas usadas nos tooltips do mapa.
+    # GRÁFICO 1 — MAPA COROPLÉTICO (período completo, sem filtro de ano)
+    # O choropleth exibe a receita acumulada de todo o período. Múltiplos
+    # traces não são suportados nativamente pelo px.choropleth de forma simples,
+    # então usamos o período completo como visão consolidada.
     # =========================================================================
-    por_estado = (
-        entregues
-        .groupby("customer_state")
-        .agg(
-            revenue=("payment_value", "sum"),    # Receita total do estado
-            orders=("order_id", "count"),        # Número de pedidos
-            avg_ticket=("payment_value", "mean"),# Ticket médio (valor por pedido)
-            avg_review=("review_score", "mean"), # Avaliação média dos clientes
-        )
-        .reset_index()
-    )
+    por_estado_todos = _agregar_por_estado(entregues)
+    por_estado_todos["revenue_fmt"]    = por_estado_todos["revenue"].apply(lambda v: f"R$ {v:,.0f}")
+    por_estado_todos["avg_ticket_fmt"] = por_estado_todos["avg_ticket"].apply(lambda v: f"R$ {v:.2f}")
+    por_estado_todos["avg_review_fmt"] = por_estado_todos["avg_review"].apply(lambda v: f"{v:.2f}")
 
-    # Adiciona o nome completo do estado para exibição
-    por_estado["state_name"] = por_estado["customer_state"].map(NOMES_ESTADOS).fillna(
-        por_estado["customer_state"]  # Fallback: usa a sigla se não encontrar o nome
-    )
-
-    # Colunas pré-formatadas para os tooltips (evita formatação no JS do Plotly)
-    por_estado["revenue_fmt"]    = por_estado["revenue"].apply(lambda v: f"R$ {v:,.0f}")
-    por_estado["avg_ticket_fmt"] = por_estado["avg_ticket"].apply(lambda v: f"R$ {v:.2f}")
-    por_estado["avg_review_fmt"] = por_estado["avg_review"].apply(lambda v: f"{v:.2f}")
-
-    # =========================================================================
-    # GRÁFICO 1 — MAPA COROPLÉTICO DO BRASIL
-    #
-    # px.choropleth() cria o mapa vinculando:
-    # - locations="customer_state" : siglas dos estados no DataFrame
-    # - featureidkey="properties.sigla" : campo correspondente no GeoJSON
-    # - color="revenue" : valor que determina a intensidade da cor
-    #
-    # fitbounds="locations" faz o Plotly centralizar automaticamente o mapa
-    # no Brasil (sem mostrar o resto do mundo).
-    # basemap_visible=False remove o mapa-múndi de fundo.
-    # =========================================================================
     fig_mapa = px.choropleth(
-        por_estado,
+        por_estado_todos,
         geojson=geojson,
-        locations="customer_state",         # Coluna do DataFrame com as siglas
-        featureidkey="properties.sigla",    # Propriedade no GeoJSON que contém a sigla
-        color="revenue",                    # Coluna que define a cor de cada estado
-        color_continuous_scale=SEQUENTIAL_BLUE,  # Gradiente escuro → azul brilhante
-        hover_name="state_name",            # Nome exibido em destaque no tooltip
+        locations="customer_state",
+        featureidkey="properties.sigla",
+        color="revenue",
+        color_continuous_scale=SEQUENTIAL_BLUE,
+        hover_name="state_name",
         hover_data={
-            "customer_state": False,        # Oculta a sigla do tooltip (já há o nome)
-            "revenue_fmt": True,            # Exibe receita formatada
-            "orders": True,                 # Exibe número de pedidos
-            "avg_ticket_fmt": True,         # Exibe ticket médio
-            "avg_review_fmt": True,         # Exibe avaliação média
+            "customer_state": False,
+            "revenue_fmt": True,
+            "orders": True,
+            "avg_ticket_fmt": True,
+            "avg_review_fmt": True,
         },
         labels={
             "revenue_fmt":    "Receita",
@@ -116,32 +109,28 @@ def build_geo_map(bundle: DataBundle, geojson_path: str = "assets/brazil-states.
             "avg_ticket_fmt": "Ticket Médio",
             "avg_review_fmt": "Avaliação Média",
         },
-        fitbounds="locations",  # Centraliza o mapa nos estados que têm dados
-        basemap_visible=False,  # Remove o mapa-múndi de fundo
+        fitbounds="locations",
+        basemap_visible=False,
     )
 
-    # Remove elementos visuais do fundo do mapa (oceano, rios, etc.)
     fig_mapa.update_geos(
-        visible=False,      # Remove as linhas de costa do Plotly
+        visible=False,
         bgcolor=COLORS["bg"],
         showocean=False,
         showlakes=False,
         showrivers=False,
         showframe=False,
     )
-
-    # Configurações de layout do mapa (sem o tema padrão — mapa tem config própria)
     fig_mapa.update_layout(
         paper_bgcolor=COLORS["bg"],
         geo=dict(bgcolor=COLORS["bg"]),
-        margin=dict(l=0, r=0, t=50, b=0),  # Margens mínimas para maximizar o mapa
+        margin=dict(l=0, r=0, t=50, b=0),
         height=520,
         title=dict(
-            text="Receita por Estado",
+            text="Receita por Estado (2016–2018)",
             font=dict(size=15, color=COLORS["text"]),
             x=0.02,
         ),
-        # Barra de escala de cores à direita do mapa
         coloraxis_colorbar=dict(
             title="Receita (R$)",
             tickprefix="R$ ",
@@ -156,39 +145,90 @@ def build_geo_map(bundle: DataBundle, geojson_path: str = "assets/brazil-states.
     )
 
     # =========================================================================
-    # GRÁFICO 2 — BARRAS HORIZONTAIS: TOP 10 ESTADOS POR RECEITA
-    # Ordenamos crescente para que a maior barra fique no topo (padrão para
-    # gráficos de barras horizontais no Plotly).
+    # GRÁFICO 2 — BARRAS HORIZONTAIS: TOP 10 ESTADOS (com filtro de ano)
+    # Um trace por grupo (Todos + anos disponíveis). O updatemenus alterna
+    # a visibilidade para filtrar a visão por período.
     # =========================================================================
-    top_estados = por_estado.nlargest(10, "revenue").copy()
-    top_estados = top_estados.sort_values("revenue")  # Crescente: maior barra no topo
+    anos = sorted(entregues["order_purchase_timestamp"].dt.year.unique())
+    labels_ano = ["Todos"] + [str(a) for a in anos]
 
     fig_barras = go.Figure()
-    fig_barras.add_trace(
-        go.Bar(
-            y=top_estados["state_name"],    # Eixo Y = nomes dos estados
-            x=top_estados["revenue"],       # Eixo X = receita
-            orientation="h",                # Barras horizontais (melhor para nomes longos)
-            marker=dict(
-                color=top_estados["revenue"],
-                # Gradiente: estado com menor receita mais escuro, maior mais claro
-                colorscale=[[0, COLORS["card_border"]], [1, COLORS["accent_blue"]]],
-                showscale=False,
-            ),
-            # Rótulo formatado em milhões fora da barra
-            text=top_estados["revenue"].apply(lambda v: f"R$ {v / 1e6:.1f}M"),
-            textposition="outside",
-            textfont=dict(color=COLORS["text_muted"], size=11),
-            hovertemplate="<b>%{y}</b><br>Receita: R$ %{x:,.0f}<extra></extra>",
+    for i, label in enumerate(labels_ano):
+        if label == "Todos":
+            subset = entregues
+        else:
+            subset = entregues[entregues["order_purchase_timestamp"].dt.year == int(label)]
+
+        por_estado = _agregar_por_estado(subset)
+        top = por_estado.nlargest(10, "revenue").sort_values("revenue")
+
+        fig_barras.add_trace(
+            go.Bar(
+                y=top["state_name"],
+                x=top["revenue"],
+                orientation="h",
+                name=label,
+                visible=(i == 0),
+                showlegend=False,
+                marker=dict(
+                    color=top["revenue"],
+                    colorscale=[[0, COLORS["card_border"]], [1, COLORS["accent_blue"]]],
+                    showscale=False,
+                ),
+                text=top["revenue"].apply(lambda v: f"R$ {v / 1e6:.1f}M"),
+                textposition="outside",
+                textfont=dict(color=COLORS["text_muted"], size=11),
+                hovertemplate="<b>%{y}</b><br>Receita: R$ %{x:,.0f}<extra></extra>",
+            )
         )
-    )
     apply_dark_theme(fig_barras, "Top 10 Estados por Receita", altura=380)
     fig_barras.update_xaxes(tickprefix="R$ ", tickformat=",.0f", title_text="Receita Total")
     fig_barras.update_yaxes(title_text="")
-    # Margem esquerda maior para acomodar nomes de estados longos
-    fig_barras.update_layout(margin=dict(l=120, r=80, t=50, b=40))
+    fig_barras.update_layout(
+        margin=dict(l=120, r=80, t=70, b=40),
+        updatemenus=[make_year_buttons(labels_ano)],
+    )
+
+    # =========================================================================
+    # INSIGHTS TEXTUAIS
+    # =========================================================================
+    insights = []
+    receita_total = por_estado_todos["revenue"].sum()
+
+    # Insight 1 — Concentração de SP
+    sp = por_estado_todos[por_estado_todos["customer_state"] == "SP"]
+    if not sp.empty:
+        pct_sp = sp["revenue"].values[0] / receita_total * 100
+        insights.append({
+            "icon": "🏙️",
+            "label": "SP concentra da receita",
+            "value": f"{pct_sp:.1f}% do total",
+            "color": "blue",
+        })
+
+    # Insight 2 — Top 3 estados
+    top3_pct = por_estado_todos.nlargest(3, "revenue")["revenue"].sum() / receita_total * 100
+    top3_nomes = ", ".join(
+        por_estado_todos.nlargest(3, "revenue")["customer_state"].tolist()
+    )
+    insights.append({
+        "icon": "📊",
+        "label": f"Top 3 estados ({top3_nomes})",
+        "value": f"{top3_pct:.1f}% da receita",
+        "color": "purple",
+    })
+
+    # Insight 3 — Estado com melhor avaliação média
+    melhor = por_estado_todos.nlargest(1, "avg_review").iloc[0]
+    insights.append({
+        "icon": "⭐",
+        "label": "Melhor avaliacao media",
+        "value": f"{melhor['state_name']} — {melhor['avg_review']:.2f}/5.0",
+        "color": "green",
+    })
 
     return {
         "choropleth_html": fig_to_html(fig_mapa),
         "top_states_html": fig_to_html(fig_barras),
+        "insights":        insights,
     }

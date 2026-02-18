@@ -20,12 +20,11 @@ automaticamente os clientes em 4 segmentos:
 Visualizações:
     - Scatter plot: Recência vs Receita (tamanho dos pontos = Frequência)
     - Barras: distribuição percentual dos segmentos
-    - Tabela: resumo estatístico por segmento
+    - Tabela: resumo estatístico por segmento (inclui % receita e LTV anual estimado)
 """
 
 import numpy as np
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
@@ -54,28 +53,22 @@ def _atribuir_labels_clusters(rfm: pd.DataFrame) -> pd.DataFrame:
     Retorna:
         O mesmo DataFrame com a coluna "Segment" adicionada
     """
-    # Calcula a média das 3 métricas RFM para cada cluster
     resumo = rfm.groupby("Cluster")[["Recency", "Frequency", "Monetary"]].mean()
 
-    # Score composto: penaliza alta recência, recompensa alta frequência e monetário
     resumo["score"] = (
-        -resumo["Recency"].rank()    # Recência menor = melhor → sinal negativo
-        + resumo["Frequency"].rank() # Frequência maior = melhor
-        + resumo["Monetary"].rank()  # Monetário maior = melhor
+        -resumo["Recency"].rank()
+        + resumo["Frequency"].rank()
+        + resumo["Monetary"].rank()
     )
 
-    # Ordena os clusters do melhor (Champions) para o pior (Lost)
     resumo_ordenado = resumo.sort_values("score", ascending=False)
-
     labels = ["Champions", "Loyal", "At Risk", "Lost"]
 
-    # Cria dicionário: {id_cluster → nome_segmento}
     mapa_cluster_label = {
         id_cluster: labels[posicao]
         for posicao, id_cluster in enumerate(resumo_ordenado.index)
     }
 
-    # Aplica o mapeamento ao DataFrame
     rfm["Segment"] = rfm["Cluster"].map(mapa_cluster_label)
     return rfm
 
@@ -90,29 +83,29 @@ def build_rfm(bundle: DataBundle) -> dict:
     3. Normaliza as métricas com StandardScaler (necessário para K-Means)
     4. Aplica K-Means com k=4 clusters
     5. Converte IDs numéricos em rótulos descritivos
-    6. Constrói 3 visualizações
+    6. Constrói 3 visualizações + insights
 
     Retorna:
         dict com as chaves:
             scatter_html : HTML do scatter plot RFM
             bar_html     : HTML do gráfico de distribuição dos segmentos
             summary_html : HTML da tabela resumo por segmento
+            insights     : lista de insights textuais para exibição na aba
     """
     entregues = bundle.master[bundle.master["order_status"] == "delivered"].copy()
 
-    # Data de referência para cálculo da recência: 1 dia após o último pedido registrado.
-    # Usamos uma data próxima ao final do dataset (não a data atual) para que
-    # a recência reflita o comportamento dentro do período analisado.
+    # Data de referência: 1 dia após o último pedido registrado
     data_referencia = entregues["order_purchase_timestamp"].max() + pd.Timedelta(days=1)
+
+    # Período total do dataset em meses (usado para estimar LTV anual)
+    periodo_meses = max(
+        (entregues["order_purchase_timestamp"].max() -
+         entregues["order_purchase_timestamp"].min()).days / 30,
+        1,  # Evita divisão por zero em datasets muito pequenos
+    )
 
     # =========================================================================
     # CÁLCULO DAS MÉTRICAS RFM
-    # Agrupamos por customer_unique_id (não customer_id) pois o mesmo cliente
-    # físico pode ter múltiplos customer_id no sistema Olist.
-    #
-    # Recência : (data_referencia - data_da_última_compra) em dias
-    # Frequência: número de pedidos únicos do cliente
-    # Monetário : soma total paga pelo cliente
     # =========================================================================
     rfm = (
         entregues
@@ -120,10 +113,10 @@ def build_rfm(bundle: DataBundle) -> dict:
         .agg(
             Recency=(
                 "order_purchase_timestamp",
-                lambda x: (data_referencia - x.max()).days  # Dias desde a última compra
+                lambda x: (data_referencia - x.max()).days
             ),
-            Frequency=("order_id", "count"),           # Total de pedidos
-            Monetary=("payment_value", "sum"),          # Valor total gasto
+            Frequency=("order_id", "count"),
+            Monetary=("payment_value", "sum"),
         )
         .reset_index()
     )
@@ -131,38 +124,26 @@ def build_rfm(bundle: DataBundle) -> dict:
     # =========================================================================
     # NORMALIZAÇÃO COM STANDARDSCALER
     # O K-Means usa distância euclidiana, portanto é sensível à escala das
-    # variáveis. Sem normalização, o Monetário (valores na casa de R$ 100-5000)
-    # dominaria o cálculo sobre Frequência (valores 1-10).
-    # StandardScaler transforma cada coluna para média=0 e desvio padrão=1.
+    # variáveis. StandardScaler transforma cada coluna para média=0 e desvio=1.
     # =========================================================================
     normalizador = StandardScaler()
     rfm_normalizado = normalizador.fit_transform(rfm[["Recency", "Frequency", "Monetary"]])
 
     # =========================================================================
     # K-MEANS CLUSTERING (k=4)
-    # random_state=42 garante reprodutibilidade (os clusters serão iguais
-    # toda vez que o código rodar com os mesmos dados).
-    # n_init=10 roda o algoritmo 10 vezes com centroides iniciais diferentes
-    # e escolhe a melhor solução (evita mínimos locais).
+    # random_state=42 garante reprodutibilidade.
+    # n_init=10 roda 10 vezes e escolhe a melhor solução (evita mínimos locais).
     # =========================================================================
     kmeans = KMeans(n_clusters=4, random_state=42, n_init=10)
     rfm["Cluster"] = kmeans.fit_predict(rfm_normalizado)
 
-    # Converte IDs numéricos (0,1,2,3) em rótulos descritivos
     rfm = _atribuir_labels_clusters(rfm)
 
-    # Amostra até 8.000 pontos para o scatter (reduz o tamanho do HTML gerado)
-    # O dataset completo pode ter ~90k clientes — todos os pontos tornariam
-    # o gráfico lento e o arquivo HTML muito grande
+    # Amostra até 8.000 pontos para o scatter (reduz tamanho do HTML)
     rfm_amostra = rfm.sample(n=min(8000, len(rfm)), random_state=42)
 
     # =========================================================================
     # GRÁFICO 1 — SCATTER PLOT: RECÊNCIA vs MONETÁRIO
-    # Cada ponto representa um cliente.
-    # - Eixo X: Recência (dias desde a última compra) — menor = mais ativo
-    # - Eixo Y: Receita total gasta
-    # - Tamanho: Frequência (clientes com mais pedidos aparecem maiores)
-    # - Cor: Segmento (Champions=azul, Loyal=roxo, At Risk=laranja, Lost=vermelho)
     # =========================================================================
     fig_scatter = go.Figure()
     for segmento in ["Champions", "Loyal", "At Risk", "Lost"]:
@@ -177,10 +158,9 @@ def build_rfm(bundle: DataBundle) -> dict:
                 mode="markers",
                 name=segmento,
                 marker=dict(
-                    # Tamanho proporcional à frequência (mín 4px, máx 20px)
                     size=np.clip(dados_seg["Frequency"] * 3, 4, 20),
                     color=CLUSTER_COLORS.get(segmento, COLORS["accent_blue"]),
-                    opacity=0.65,   # Transparência para revelar sobreposições
+                    opacity=0.65,
                     line=dict(width=0),
                 ),
                 hovertemplate=(
@@ -193,14 +173,13 @@ def build_rfm(bundle: DataBundle) -> dict:
             )
         )
 
-    apply_dark_theme(fig_scatter, "Segmentação RFM — Clientes por Comportamento de Compra", altura=460)
+    apply_dark_theme(fig_scatter, "Segmentacao RFM — Clientes por Comportamento de Compra", altura=460)
     fig_scatter.update_xaxes(title_text="Recência (dias desde a última compra)")
     fig_scatter.update_yaxes(title_text="Receita Total (R$)", tickprefix="R$ ", tickformat=",.0f")
     fig_scatter.update_layout(legend=dict(title="Segmento", orientation="v"))
 
     # =========================================================================
     # GRÁFICO 2 — BARRAS: DISTRIBUIÇÃO DOS SEGMENTOS
-    # Mostra quantos clientes há em cada segmento e sua participação percentual.
     # =========================================================================
     contagem_seg = (
         rfm.groupby("Segment")
@@ -210,11 +189,9 @@ def build_rfm(bundle: DataBundle) -> dict:
         )
         .reset_index()
     )
-    # Calcula o percentual de cada segmento sobre o total de clientes
     contagem_seg["pct"]   = contagem_seg["count"] / contagem_seg["count"].sum() * 100
     contagem_seg["color"] = contagem_seg["Segment"].map(CLUSTER_COLORS)
 
-    # Ordena pela sequência lógica: Champions → Loyal → At Risk → Lost
     ordem_segmentos = ["Champions", "Loyal", "At Risk", "Lost"]
     contagem_seg["order"] = contagem_seg["Segment"].map(
         {s: i for i, s in enumerate(ordem_segmentos)}
@@ -227,7 +204,6 @@ def build_rfm(bundle: DataBundle) -> dict:
             x=contagem_seg["Segment"],
             y=contagem_seg["count"],
             marker_color=contagem_seg["color"],
-            # Rótulo com o percentual acima de cada barra
             text=contagem_seg["pct"].apply(lambda p: f"{p:.1f}%"),
             textposition="outside",
             textfont=dict(color=COLORS["text_muted"]),
@@ -238,28 +214,42 @@ def build_rfm(bundle: DataBundle) -> dict:
             ),
         )
     )
-    apply_dark_theme(fig_barras, "Distribuição dos Segmentos de Clientes", altura=380)
+    apply_dark_theme(fig_barras, "Distribuicao dos Segmentos de Clientes", altura=380)
     fig_barras.update_yaxes(title_text="Número de Clientes")
     fig_barras.update_xaxes(title_text="")
 
     # =========================================================================
     # GRÁFICO 3 — TABELA RESUMO POR SEGMENTO
-    # Apresenta as métricas médias de cada segmento de forma tabular,
-    # facilitando a comparação das características de cada grupo.
+    # Inclui % da receita total e LTV anual estimado por segmento.
+    #
+    # LTV Anual Estimado = (Receita Média do Cliente / Período em Meses) × 12
+    # Extrapola a receita média mensal para uma base anual.
     # =========================================================================
+    receita_total_geral = rfm["Monetary"].sum()
+
     resumo_tabela = (
         rfm.groupby("Segment")
         .agg(
             Clientes=("customer_unique_id", "count"),
+            Receita_Total=("Monetary", "sum"),
             Recencia_Media=("Recency", "mean"),
             Frequencia_Media=("Frequency", "mean"),
             Receita_Media=("Monetary", "mean"),
-            Receita_Total=("Monetary", "sum"),
         )
         .reset_index()
     )
 
-    # Formata os valores para exibição na tabela
+    # % da receita total gerada por cada segmento
+    resumo_tabela["Pct_Receita"] = (
+        resumo_tabela["Receita_Total"] / receita_total_geral * 100
+    ).apply(lambda v: f"{v:.1f}%")
+
+    # LTV Anual Estimado: extrapola a receita média mensal por cliente para 12 meses
+    resumo_tabela["LTV_Anual"] = (
+        resumo_tabela["Receita_Media"] / periodo_meses * 12
+    ).apply(lambda v: f"R$ {v:,.0f}")
+
+    # Formata colunas para exibição na tabela
     resumo_tabela["Recencia_Media"]  = resumo_tabela["Recencia_Media"].round(0).astype(int)
     resumo_tabela["Frequencia_Media"] = resumo_tabela["Frequencia_Media"].round(2)
     resumo_tabela["Receita_Media"]   = resumo_tabela["Receita_Media"].apply(lambda v: f"R$ {v:,.2f}")
@@ -270,8 +260,9 @@ def build_rfm(bundle: DataBundle) -> dict:
             go.Table(
                 header=dict(
                     values=[
-                        "Segmento", "Clientes", "Recência Média (dias)",
-                        "Freq. Média", "Receita Média", "Receita Total",
+                        "Segmento", "Clientes", "% Receita",
+                        "Recência Média (dias)", "Freq. Média",
+                        "Receita Média", "LTV Anual Est.",
                     ],
                     fill_color=COLORS["card_border"],
                     font=dict(color=COLORS["text"], size=12),
@@ -282,12 +273,13 @@ def build_rfm(bundle: DataBundle) -> dict:
                     values=[
                         resumo_tabela["Segment"],
                         resumo_tabela["Clientes"].apply(lambda v: f"{v:,}"),
+                        resumo_tabela["Pct_Receita"],
                         resumo_tabela["Recencia_Media"],
                         resumo_tabela["Frequencia_Media"],
                         resumo_tabela["Receita_Media"],
-                        resumo_tabela["Receita_Total"],
+                        resumo_tabela["LTV_Anual"],
                     ],
-                    # Primeira coluna tem cor de fundo baseada na cor do segmento (15% opacidade)
+                    # Primeira coluna com cor de fundo baseada no segmento
                     fill_color=[
                         [
                             "rgba({},{},{},0.15)".format(
@@ -296,7 +288,7 @@ def build_rfm(bundle: DataBundle) -> dict:
                             )
                             for s in resumo_tabela["Segment"]
                         ],
-                        *[[COLORS["card"]] * len(resumo_tabela)] * 5,
+                        *[[COLORS["card"]] * len(resumo_tabela)] * 6,
                     ],
                     font=dict(color=COLORS["text_muted"], size=12),
                     align="left",
@@ -318,8 +310,48 @@ def build_rfm(bundle: DataBundle) -> dict:
         font=dict(family="'Inter', 'Segoe UI', sans-serif"),
     )
 
+    # =========================================================================
+    # INSIGHTS TEXTUAIS
+    # =========================================================================
+    insights = []
+
+    # Insight 1 — % de clientes com apenas 1 compra (comportamento dominante no Olist)
+    pct_one_time = (rfm["Frequency"] == 1).mean() * 100
+    insights.append({
+        "icon": "🛒",
+        "label": "Clientes com apenas 1 compra",
+        "value": f"{pct_one_time:.1f}%",
+        "color": "orange",
+    })
+
+    # Insight 2 — Champions: % de clientes vs % da receita
+    champ_row = contagem_seg[contagem_seg["Segment"] == "Champions"]
+    if not champ_row.empty:
+        pct_clientes_champ = champ_row["pct"].values[0]
+        pct_receita_champ = (
+            rfm[rfm["Segment"] == "Champions"]["Monetary"].sum() / receita_total_geral * 100
+        )
+        insights.append({
+            "icon": "🏆",
+            "label": "Champions: clientes vs receita",
+            "value": f"{pct_clientes_champ:.1f}% dos clientes → {pct_receita_champ:.1f}% da receita",
+            "color": "blue",
+        })
+
+    # Insight 3 — Recência média dos clientes "At Risk" (urgência de reativação)
+    at_risk = rfm[rfm["Segment"] == "At Risk"]
+    if not at_risk.empty:
+        recencia_at_risk = at_risk["Recency"].mean()
+        insights.append({
+            "icon": "⚠️",
+            "label": "Recência média — At Risk",
+            "value": f"{recencia_at_risk:.0f} dias sem comprar",
+            "color": "red",
+        })
+
     return {
         "scatter_html": fig_to_html(fig_scatter),
         "bar_html":     fig_to_html(fig_barras),
         "summary_html": fig_to_html(fig_tabela),
+        "insights":     insights,
     }

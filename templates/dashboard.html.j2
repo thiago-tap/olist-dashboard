@@ -249,6 +249,43 @@
       align-items: flex-start;
     }
 
+    /* ── Insight Cards ───────────────────────────────────────────────────── */
+    /* Exibidos no topo de cada aba como destaques de métricas calculadas     */
+    .insight-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    .insight-chip {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent-color, var(--blue));
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .insight-chip .insight-icon { font-size: 1.4rem; opacity: 0.8; }
+    .insight-chip .insight-label {
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .insight-chip .insight-value {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 0.15rem;
+    }
+    .insight-blue   { --accent-color: var(--blue); }
+    .insight-green  { --accent-color: var(--green); }
+    .insight-orange { --accent-color: var(--orange); }
+    .insight-purple { --accent-color: var(--purple); }
+    .insight-red    { --accent-color: var(--red); }
+
     /* ── Responsive ──────────────────────────────────────────────────────── */
     @media (max-width: 900px) {
       .chart-grid-2, .chart-grid-3 { grid-template-columns: 1fr; }
@@ -310,6 +347,19 @@
     <div class="section-header">
       <h2>Visão Geral do Negócio</h2>
       <span class="section-tag tag-blue">Pedidos Entregues</span>
+    </div>
+
+    <!-- Insight Cards -->
+    <div class="insight-grid">
+      {% for ins in insights_tab1 %}
+      <div class="insight-chip insight-{{ ins.color }}">
+        <span class="insight-icon">{{ ins.icon }}</span>
+        <div>
+          <div class="insight-label">{{ ins.label }}</div>
+          <div class="insight-value">{{ ins.value }}</div>
+        </div>
+      </div>
+      {% endfor %}
     </div>
 
     <!-- KPI Cards -->
@@ -376,6 +426,19 @@
       <span class="section-tag tag-blue">Por Estado Brasileiro</span>
     </div>
 
+    <!-- Insight Cards -->
+    <div class="insight-grid">
+      {% for ins in insights_tab2 %}
+      <div class="insight-chip insight-{{ ins.color }}">
+        <span class="insight-icon">{{ ins.icon }}</span>
+        <div>
+          <div class="insight-label">{{ ins.label }}</div>
+          <div class="insight-value">{{ ins.value }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
     <div class="chart-grid-3">
       <div class="chart-card">
         <div class="chart-title">Receita por Estado</div>
@@ -395,6 +458,19 @@
     <div class="section-header">
       <h2>Segmentação de Clientes (RFM)</h2>
       <span class="section-tag tag-purple">K-Means · k=4</span>
+    </div>
+
+    <!-- Insight Cards -->
+    <div class="insight-grid">
+      {% for ins in insights_tab3 %}
+      <div class="insight-chip insight-{{ ins.color }}">
+        <span class="insight-icon">{{ ins.icon }}</span>
+        <div>
+          <div class="insight-label">{{ ins.label }}</div>
+          <div class="insight-value">{{ ins.value }}</div>
+        </div>
+      </div>
+      {% endfor %}
     </div>
 
     <div class="info-banner">
@@ -433,6 +509,19 @@
       <span class="section-tag tag-orange">Retenção Mensal</span>
     </div>
 
+    <!-- Insight Cards -->
+    <div class="insight-grid">
+      {% for ins in insights_tab4 %}
+      <div class="insight-chip insight-{{ ins.color }}">
+        <span class="insight-icon">{{ ins.icon }}</span>
+        <div>
+          <div class="insight-label">{{ ins.label }}</div>
+          <div class="insight-value">{{ ins.value }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
     <div class="info-banner">
       ℹ️
       <span>
@@ -459,6 +548,19 @@
     <div class="section-header">
       <h2>Categorias de Produtos &amp; Performance de Entrega</h2>
       <span class="section-tag tag-green">Análise Operacional</span>
+    </div>
+
+    <!-- Insight Cards -->
+    <div class="insight-grid">
+      {% for ins in insights_tab5 %}
+      <div class="insight-chip insight-{{ ins.color }}">
+        <span class="insight-icon">{{ ins.icon }}</span>
+        <div>
+          <div class="insight-label">{{ ins.label }}</div>
+          <div class="insight-value">{{ ins.value }}</div>
+        </div>
+      </div>
+      {% endfor %}
     </div>
 
     <div class="chart-grid-2">
