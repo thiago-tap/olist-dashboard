@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Olist E-Commerce Dashboard</title>
+  <script src="https://cdn.plot.ly/plotly-3.3.1.min.js"></script>
+  <style>
+    /* ── Reset & Variables ───────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --card: #1c1f26;
+      --border: #2d3748;
+      --blue: #00d4ff;
+      --purple: #7c3aed;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --orange: #f59e0b;
+      --red: #ef4444;
+      --radius: 0.75rem;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* ── Hidden radio inputs (drive tab state via pure CSS) ──────────────── */
+    .tab-inputs { display: none !important; }
+
+    /* ── Header ──────────────────────────────────────────────────────────── */
+    .header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .header-left h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: var(--blue);
+      letter-spacing: -0.02em;
+    }
+    .header-left p {
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 0.2rem;
+    }
+    .header-badge {
+      background: rgba(0, 212, 255, 0.1);
+      border: 1px solid rgba(0, 212, 255, 0.3);
+      color: var(--blue);
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 9999px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* ── Tab Navigation ──────────────────────────────────────────────────── */
+    .tab-nav {
+      display: flex;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .tab-label {
+      padding: 0.9rem 1.25rem;
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+      transition: color 0.15s, border-color 0.15s;
+      user-select: none;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .tab-label:hover { color: var(--text); }
+    .tab-label .tab-icon { font-size: 0.9rem; }
+
+    /* Active tab — driven by checked radio inputs */
+    #tab1:checked ~ .tab-nav label[for="tab1"],
+    #tab2:checked ~ .tab-nav label[for="tab2"],
+    #tab3:checked ~ .tab-nav label[for="tab3"],
+    #tab4:checked ~ .tab-nav label[for="tab4"],
+    #tab5:checked ~ .tab-nav label[for="tab5"] {
+      color: var(--blue);
+      border-bottom-color: var(--blue);
+    }
+
+    /* ── Tab Content Panels ──────────────────────────────────────────────── */
+    .tab-contents .tab-panel { display: none; padding: 1.75rem 2rem 2.5rem; }
+
+    #tab1:checked ~ .tab-contents #panel1,
+    #tab2:checked ~ .tab-contents #panel2,
+    #tab3:checked ~ .tab-contents #panel3,
+    #tab4:checked ~ .tab-contents #panel4,
+    #tab5:checked ~ .tab-contents #panel5 { display: block; }
+
+    /* ── KPI Cards ───────────────────────────────────────────────────────── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.75rem;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      position: relative;
+      overflow: hidden;
+    }
+    .kpi-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0;
+      width: 3px; height: 100%;
+      background: var(--accent-color, var(--blue));
+      border-radius: 3px 0 0 3px;
+    }
+    .kpi-card .kpi-label {
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .kpi-card .kpi-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 0.4rem;
+      line-height: 1;
+    }
+    .kpi-card .kpi-icon {
+      position: absolute;
+      top: 1rem; right: 1rem;
+      font-size: 1.5rem;
+      opacity: 0.2;
+    }
+
+    /* KPI accent colors */
+    .kpi-blue  { --accent-color: var(--blue); }
+    .kpi-purple { --accent-color: var(--purple); }
+    .kpi-green { --accent-color: var(--green); }
+    .kpi-orange { --accent-color: var(--orange); }
+    .kpi-red   { --accent-color: var(--red); }
+
+    /* ── Chart Grids ─────────────────────────────────────────────────────── */
+    .chart-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+    }
+    .chart-grid-3 {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 1.25rem;
+    }
+    .chart-grid-full {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
+    }
+    .col-span-2 { grid-column: 1 / -1; }
+
+    .mt { margin-top: 1.25rem; }
+
+    /* ── Chart Cards ─────────────────────────────────────────────────────── */
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+      overflow: hidden;
+    }
+    .chart-card .chart-title {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.75rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* ── Section Headers ─────────────────────────────────────────────────── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .section-header h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .section-tag {
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 0.15rem 0.5rem;
+      border-radius: 9999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .tag-blue  { background: rgba(0,212,255,0.1); color: var(--blue); border: 1px solid rgba(0,212,255,0.25); }
+    .tag-purple { background: rgba(124,58,237,0.15); color: #a78bfa; border: 1px solid rgba(124,58,237,0.3); }
+    .tag-green { background: rgba(16,185,129,0.1); color: var(--green); border: 1px solid rgba(16,185,129,0.25); }
+    .tag-orange { background: rgba(245,158,11,0.1); color: var(--orange); border: 1px solid rgba(245,158,11,0.25); }
+
+    /* ── Info Banner ─────────────────────────────────────────────────────── */
+    .info-banner {
+      background: rgba(124,58,237,0.08);
+      border: 1px solid rgba(124,58,237,0.25);
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+      font-size: 0.8rem;
+      color: #a78bfa;
+      margin-bottom: 1.25rem;
+      display: flex;
+      gap: 0.5rem;
+      align-items: flex-start;
+    }
+
+    /* ── Responsive ──────────────────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .chart-grid-2, .chart-grid-3 { grid-template-columns: 1fr; }
+      .col-span-2 { grid-column: auto; }
+      .header { flex-direction: column; align-items: flex-start; }
+      .tab-contents .tab-panel { padding: 1.25rem 1rem; }
+      .tab-nav { padding: 0 1rem; }
+    }
+    @media (max-width: 600px) {
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .header-left h1 { font-size: 1.1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Hidden radio inputs — controls which tab is active via CSS -->
+<input class="tab-inputs" type="radio" name="tabs" id="tab1" checked />
+<input class="tab-inputs" type="radio" name="tabs" id="tab2" />
+<input class="tab-inputs" type="radio" name="tabs" id="tab3" />
+<input class="tab-inputs" type="radio" name="tabs" id="tab4" />
+<input class="tab-inputs" type="radio" name="tabs" id="tab5" />
+
+<!-- ── Header ─────────────────────────────────────────────────────────────── -->
+<header class="header">
+  <div class="header-left">
+    <h1>Olist E-Commerce Dashboard</h1>
+    <p>Análise do E-Commerce Brasileiro · 2016–2018 · ~100 mil pedidos</p>
+  </div>
+  <span class="header-badge">Python + Plotly</span>
+</header>
+
+<!-- ── Tab Navigation ─────────────────────────────────────────────────────── -->
+<nav class="tab-nav">
+  <label class="tab-label" for="tab1">
+    <span class="tab-icon">📊</span> KPIs Gerais
+  </label>
+  <label class="tab-label" for="tab2">
+    <span class="tab-icon">🗺️</span> Mapa Geográfico
+  </label>
+  <label class="tab-label" for="tab3">
+    <span class="tab-icon">🎯</span> Segmentação RFM
+  </label>
+  <label class="tab-label" for="tab4">
+    <span class="tab-icon">📅</span> Análise de Cohort
+  </label>
+  <label class="tab-label" for="tab5">
+    <span class="tab-icon">📦</span> Categorias &amp; Entrega
+  </label>
+</nav>
+
+<!-- ── Tab Panels ─────────────────────────────────────────────────────────── -->
+<div class="tab-contents">
+
+  <!-- ════════════════════════════════════════════════════════════════════════
+       TAB 1 — KPIs Gerais
+  ════════════════════════════════════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel1">
+    <div class="section-header">
+      <h2>Visão Geral do Negócio</h2>
+      <span class="section-tag tag-blue">Pedidos Entregues</span>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-label">Receita Total</div>
+        <div class="kpi-value">{{ kpi_total_revenue }}</div>
+        <span class="kpi-icon">💰</span>
+      </div>
+      <div class="kpi-card kpi-purple">
+        <div class="kpi-label">Total de Pedidos</div>
+        <div class="kpi-value">{{ kpi_total_orders }}</div>
+        <span class="kpi-icon">🛒</span>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-label">Ticket Médio</div>
+        <div class="kpi-value">{{ kpi_avg_order }}</div>
+        <span class="kpi-icon">🎫</span>
+      </div>
+      <div class="kpi-card kpi-orange">
+        <div class="kpi-label">Avaliação Média</div>
+        <div class="kpi-value">{{ kpi_avg_review }}</div>
+        <span class="kpi-icon">⭐</span>
+      </div>
+      <div class="kpi-card kpi-green">
+        <div class="kpi-label">Entrega no Prazo</div>
+        <div class="kpi-value">{{ kpi_on_time_rate }}</div>
+        <span class="kpi-icon">✅</span>
+      </div>
+      <div class="kpi-card kpi-blue">
+        <div class="kpi-label">Prazo Mediano de Entrega</div>
+        <div class="kpi-value">{{ kpi_avg_delivery }}</div>
+        <span class="kpi-icon">🚚</span>
+      </div>
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div class="chart-grid-2">
+      <div class="chart-card">
+        <div class="chart-title">Receita Mensal</div>
+        {{ chart_revenue | safe }}
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Volume de Pedidos</div>
+        {{ chart_orders | safe }}
+      </div>
+    </div>
+
+    <!-- Payment types -->
+    <div class="chart-grid-full mt">
+      <div class="chart-card">
+        <div class="chart-title">Formas de Pagamento</div>
+        {{ chart_payments | safe }}
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════════════════════════
+       TAB 2 — Mapa Geográfico
+  ════════════════════════════════════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel2">
+    <div class="section-header">
+      <h2>Distribuição Geográfica</h2>
+      <span class="section-tag tag-blue">Por Estado Brasileiro</span>
+    </div>
+
+    <div class="chart-grid-3">
+      <div class="chart-card">
+        <div class="chart-title">Receita por Estado</div>
+        {{ chart_choropleth | safe }}
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Top 10 Estados</div>
+        {{ chart_top_states | safe }}
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════════════════════════
+       TAB 3 — Segmentação RFM
+  ════════════════════════════════════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel3">
+    <div class="section-header">
+      <h2>Segmentação de Clientes (RFM)</h2>
+      <span class="section-tag tag-purple">K-Means · k=4</span>
+    </div>
+
+    <div class="info-banner">
+      ℹ️
+      <span>
+        <strong>Metodologia RFM:</strong> Cada cliente é pontuado por <strong>Recência</strong> (dias desde a última compra),
+        <strong>Frequência</strong> (número de pedidos) e <strong>Monetário</strong> (valor total gasto).
+        O algoritmo K-Means (k=4) agrupa automaticamente os clientes em 4 segmentos distintos.
+      </span>
+    </div>
+
+    <div class="chart-grid-2">
+      <div class="chart-card col-span-2">
+        <div class="chart-title">Scatter RFM — Recência vs Receita (tamanho = frequência)</div>
+        {{ chart_rfm_scatter | safe }}
+      </div>
+    </div>
+    <div class="chart-grid-2 mt">
+      <div class="chart-card">
+        <div class="chart-title">Distribuição dos Segmentos</div>
+        {{ chart_rfm_bar | safe }}
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Resumo por Segmento</div>
+        {{ chart_rfm_summary | safe }}
+      </div>
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════════════════════════
+       TAB 4 — Análise de Cohort
+  ════════════════════════════════════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel4">
+    <div class="section-header">
+      <h2>Análise de Cohort</h2>
+      <span class="section-tag tag-orange">Retenção Mensal</span>
+    </div>
+
+    <div class="info-banner">
+      ℹ️
+      <span>
+        <strong>Como ler:</strong> Cada linha representa um grupo de clientes que fizeram sua primeira compra no mesmo mês (cohort).
+        Os valores mostram a % desses clientes que voltaram a comprar em cada mês seguinte.
+        Nota: o Olist tem perfil de compra única — retenção acima de 5% após M+1 é significativa.
+      </span>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-title">Heatmap de Retenção por Cohort (%)</div>
+      {{ chart_cohort_heatmap | safe }}
+    </div>
+    <div class="chart-card mt">
+      <div class="chart-title">Novos Clientes por Mês (Tamanho do Cohort)</div>
+      {{ chart_cohort_size | safe }}
+    </div>
+  </section>
+
+  <!-- ════════════════════════════════════════════════════════════════════════
+       TAB 5 — Categorias & Entrega
+  ════════════════════════════════════════════════════════════════════════════ -->
+  <section class="tab-panel" id="panel5">
+    <div class="section-header">
+      <h2>Categorias de Produtos &amp; Performance de Entrega</h2>
+      <span class="section-tag tag-green">Análise Operacional</span>
+    </div>
+
+    <div class="chart-grid-2">
+      <div class="chart-card">
+        <div class="chart-title">Top 15 Categorias por Receita</div>
+        {{ chart_top_categories | safe }}
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Tempo de Entrega vs Avaliação</div>
+        {{ chart_delivery_box | safe }}
+      </div>
+    </div>
+    <div class="chart-grid-2 mt">
+      <div class="chart-card">
+        <div class="chart-title">Distribuição das Avaliações</div>
+        {{ chart_review_dist | safe }}
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Evolução das Top 5 Categorias</div>
+        {{ chart_monthly_cats | safe }}
+      </div>
+    </div>
+  </section>
+
+</div><!-- .tab-contents -->
+
+</body>
+</html>
