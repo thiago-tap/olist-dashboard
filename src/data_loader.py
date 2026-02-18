@@ -117,11 +117,14 @@ def load_data(data_dir: str = "data/raw") -> DataBundle:
         how="left",                  # LEFT JOIN: mantém todos os produtos, mesmo sem tradução
     )
 
-    # Tratar categorias sem tradução como "Unknown" e formatar em Title Case
-    # str.replace("_", " ") converte "bed_bath_table" → "Bed Bath Table"
+    # Usamos o nome ORIGINAL em português (product_category_name) para exibição,
+    # pois o dashboard é voltado ao público brasileiro.
+    # str.replace("_", " ") converte "cama_mesa_banho" → "Cama Mesa Banho"
+    # Reutilizamos a coluna "product_category_name_english" como coluna de exibição
+    # para não precisar alterar os outros módulos que já a referenciam.
     products["product_category_name_english"] = (
-        products["product_category_name_english"]
-        .fillna("unknown")
+        products["product_category_name"]
+        .fillna("desconhecido")
         .str.replace("_", " ")
         .str.title()
     )

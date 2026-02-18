@@ -1,72 +1,61 @@
 # Olist E-Commerce Dashboard
 
-Dashboard interativo de análise do e-commerce brasileiro usando o dataset público da [Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce).
+> Dashboard interativo de análise do e-commerce brasileiro com dados reais da Olist (2016–2018).
 
-## Visão Geral
+**Demo ao vivo:** [olist.catiteo.com](https://olist.catiteo.com/)
 
-Dashboard com 5 abas de análise:
+---
 
-| Aba | Análise |
-|-----|---------|
-| KPIs Gerais | Receita total, pedidos, ticket médio, avaliação + timelines |
-| Mapa Geográfico | Choropleth interativo com receita por estado brasileiro |
-| Segmentação RFM | Clustering K-Means de clientes (Champions, Loyal, At Risk, Lost) |
-| Análise de Cohort | Heatmap de retenção mensal por cohort |
-| Categorias & Entrega | Top 15 categorias + correlação entrega vs satisfação |
+## Sobre o Projeto
 
-## Stack
+Análise completa de ~100 mil pedidos do marketplace Olist usando Python e Plotly.
+O dashboard explora KPIs de negócio, distribuição geográfica, segmentação de clientes
+com Machine Learning e análise de retenção por cohort.
 
-- **Python** — processamento e análise de dados
-- **pandas / numpy** — manipulação de dados
-- **Plotly** — visualizações interativas
-- **scikit-learn** — K-Means clustering
-- **Jinja2** — template HTML
-- **Cloudflare Pages** — hospedagem estática
+## Abas do Dashboard
 
-## Como Executar
+| Aba | O que mostra |
+|-----|-------------|
+| **KPIs Gerais** | Receita, pedidos, ticket médio, avaliação, prazo de entrega e formas de pagamento |
+| **Mapa Geográfico** | Mapa coroplético interativo com receita por estado brasileiro |
+| **Segmentação RFM** | Clusterização K-Means (k=4): Champions, Loyal, At Risk, Lost |
+| **Análise de Cohort** | Heatmap de retenção mensal — quanto os clientes voltam a comprar |
+| **Categorias & Entrega** | Top 15 categorias, impacto do prazo de entrega na avaliação |
 
-### 1. Instalar dependências
+## Stack Tecnológica
+
+| Tecnologia | Uso |
+|-----------|-----|
+| **Python 3.12** | Linguagem principal |
+| **pandas / numpy** | Processamento e transformação dos dados |
+| **Plotly** | Visualizações interativas (gráficos, mapas, heatmaps) |
+| **scikit-learn** | K-Means clustering para segmentação RFM |
+| **Jinja2** | Template engine para geração do HTML final |
+
+## Como Executar Localmente
 
 ```bash
+# 1. Instalar dependências
 pip install -r requirements.txt
-```
 
-### 2. Baixar o dataset
+# 2. Baixar o GeoJSON dos estados brasileiros
+python download_assets.py
 
-Acesse [Kaggle - Brazilian E-Commerce Public Dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) e coloque os 9 CSVs em `data/raw/`.
+# 3. Baixar o dataset da Olist (requer conta no Kaggle)
+python download_dataset.py
 
-Arquivos necessários:
-- `olist_orders_dataset.csv`
-- `olist_order_items_dataset.csv`
-- `olist_order_payments_dataset.csv`
-- `olist_order_reviews_dataset.csv`
-- `olist_customers_dataset.csv`
-- `olist_products_dataset.csv`
-- `olist_sellers_dataset.csv`
-- `olist_product_category_name_translation.csv`
-- `olist_geolocation_dataset.csv`
-
-### 3. Gerar o dashboard
-
-```bash
+# 4. Gerar o dashboard
 python build.py
 ```
 
 O arquivo `output/index.html` será gerado. Abra no browser para visualizar.
 
-## Deploy no Cloudflare Pages
-
-1. Faça push do repositório para o GitHub (incluindo `output/index.html`)
-2. No Cloudflare Pages: conecte o repositório GitHub
-3. Configure:
-   - **Build command**: (vazio)
-   - **Build output directory**: `output`
-
-O dashboard estará disponível na URL fornecida pelo Cloudflare Pages.
+> O dataset pode ser baixado manualmente em:
+> [kaggle.com/datasets/olistbr/brazilian-ecommerce](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
 
 ## Dataset
 
 - **Fonte**: [Olist Store](https://olist.com/) via Kaggle
 - **Período**: 2016–2018
-- **Volume**: ~100k pedidos, ~100k clientes
+- **Volume**: ~100k pedidos · ~100k clientes · 9 tabelas relacionais
 - **Licença**: CC BY-NC-SA 4.0
